@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UM IoT Dashboard & AI</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .card-custom { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card-custom:hover { transform: translateY(-3px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); }
+        
+        /* Animasi Gradient khas Gemini */
+        .gemini-border {
+            background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570, #4285f4);
+            background-size: 300% 300%;
+            animation: gradient-shift 5s ease infinite;
+        }
+        @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        /* Smooth fade transition */
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        input:focus { outline: none; }
+        
+        /* Styling untuk hasil Markdown Gemini */
+        .markdown-body p { margin-bottom: 0.75em; }
+        .markdown-body ul { list-style-type: disc; margin-left: 1.5em; margin-bottom: 0.75em; }
+        .markdown-body strong { font-weight: bold; color: #1e293b; }
+        .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 1em; }
+        .markdown-body th, .markdown-body td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
+    </style>
+</head>
+<body class="text-slate-800 h-screen flex overflow-hidden">
+
+    <aside class="w-64 bg-[#1e1e1e] border-r border-slate-800 flex flex-col hidden md:flex flex-shrink-0 z-20">
+        <div class="p-4 border-b border-slate-800 flex items-center justify-center">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">Hai FARRA NAUFAL FAIQUL UMMAM</span>
+        </div>
+        
+        <nav class="flex-1 overflow-y-auto py-4">
+            <div class="px-4 mb-2">
+                <p class="text-[10px] uppercase text-slate-500 font-bold tracking-wider mb-2">Menu Navigasi</p>
+                
+                <button onclick="switchView('dashboard')" id="nav-dashboard" class="w-full flex items-center gap-3 px-3 py-2.5 bg-blue-900/30 text-blue-400 rounded-lg text-sm font-medium border border-blue-800/50 transition-colors text-left mb-2">
+                    <i class="fas fa-desktop w-4 text-center"></i> Dashboard
+                </button>
+
+                <button onclick="switchView('ai')" id="nav-ai" class="w-full flex items-center gap-3 px-3 py-2.5 text-slate-400 hover:bg-slate-800 rounded-lg text-sm transition-colors text-left">
+                    <i class="fas fa-sparkles w-4 text-center text-purple-400"></i> Analisis AI & CSV
+                </button>
+            </div>
+        </nav>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-screen overflow-y-auto bg-[#121212]">
+        
+        <header class="bg-[#1e1e1e] border-b border-slate-800 px-6 py-5 shrink-0 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 sticky top-0 z-10">
+            <div class="flex items-center gap-4">
+                <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-xl shadow-md">
+                    UM
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold text-slate-200 leading-tight">Sistem Informasi Terpadu</h1>
+                    <p class="text-sm text-blue-400 font-medium">Universitas Negeri Malang</p>
+                </div>
+            </div>
+            <div class="text-sm text-slate-400 flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-md">
+                <span id="breadcrumb-parent">Dashboard</span> <i class="fas fa-chevron-right text-[10px]"></i> <span id="breadcrumb-child" class="font-medium text-slate-300">Rencana Studi</span>
+            </div>
+        </header>
+
+        <div class="p-6 md:p-8 max-w-7xl mx-auto w-full h-full flex flex-col">
+            
+            <div id="view-dashboard" class="fade-in block">
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4 bg-[#1e1e1e] p-4 rounded-xl border border-slate-800 shadow-sm">
+                    <div class="flex items-center gap-3">
+                        <div class="relative flex h-4 w-4">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-4 w-4 bg-emerald-500"></span>
+                        </div>
+                        <span id="dbStatus" class="font-semibold text-emerald-500 text-sm">Supabase Terhubung secara Real-time</span>
+                    </div>
+                    <button id="downloadBtn" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white font-medium px-5 py-2 rounded-lg shadow-sm transition text-sm w-full sm:w-auto justify-center">
+                        <i class="fas fa-download"></i> Export CSV Data
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 md:gap-6 mb-8">
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-orange-500"></div>
+                        <i class="fas fa-temperature-high text-2xl text-orange-400 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Suhu Udara</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valSuhu">--</span><span class="text-sm font-normal text-slate-500 ml-1">°C</span></div>
+                    </div>
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-blue-500"></div>
+                        <i class="fas fa-tint text-2xl text-blue-400 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Kelembapan</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valHum">--</span><span class="text-sm font-normal text-slate-500 ml-1">%</span></div>
+                    </div>
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-emerald-600"></div>
+                        <i class="fas fa-seedling text-2xl text-emerald-500 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Kelembapan Tanah</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valTanah">--</span><span class="text-sm font-normal text-slate-500 ml-1">%</span></div>
+                    </div>
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-violet-500"></div>
+                        <i class="fas fa-water text-2xl text-violet-400 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Kadar TDS</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valTds">--</span><span class="text-xs font-normal text-slate-500 ml-1">PPM</span></div>
+                    </div>
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-sky-400"></div>
+                        <i class="fas fa-ruler-vertical text-2xl text-sky-400 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Jarak Air</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valJarak">--</span><span class="text-xs font-normal text-slate-500 ml-1">cm</span></div>
+                    </div>
+                    <div class="card-custom bg-[#1e1e1e] p-5 rounded-2xl shadow-sm border border-slate-800 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                        <div class="absolute top-0 w-full h-1 bg-amber-400"></div>
+                        <i class="fas fa-flask text-2xl text-amber-400 mb-2 mt-2"></i>
+                        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nilai pH</div>
+                        <div class="text-2xl font-bold text-slate-200"><span id="valPh">--</span></div>
+                    </div>
+                </div>
+
+                <div class="bg-[#1e1e1e] rounded-xl shadow-sm border border-slate-800 overflow-hidden mb-12">
+                    <div class="px-6 py-4 bg-[#252525] border-b border-slate-800 flex justify-between items-center">
+                        <div>
+                            <h2 class="font-bold text-slate-200 text-lg flex items-center gap-2"><i class="fas fa-list text-slate-400"></i> Riwayat Pembacaan Sensor</h2>
+                        </div>
+                        <span class="text-xs text-slate-400 bg-[#1e1e1e] border border-slate-700 px-2.5 py-1 rounded-md font-medium shadow-sm">Menampilkan 30 data terakhir</span>
+                    </div>
+                    <div class="overflow-x-auto max-h-[400px]">
+                        <table class="w-full text-sm text-left text-slate-300">
+                            <thead class="text-xs text-slate-400 uppercase bg-[#252525] border-b border-slate-800 sticky top-0 z-10 shadow-sm">
+                                <tr>
+                                    <th class="px-6 py-4 font-semibold">Waktu Server</th>
+                                    <th class="px-6 py-4 font-semibold">Suhu (°C)</th>
+                                    <th class="px-6 py-4 font-semibold">Kel. Udara (%)</th>
+                                    <th class="px-6 py-4 font-semibold">Tanah (%)</th>
+                                    <th class="px-6 py-4 font-semibold">TDS (PPM)</th>
+                                    <th class="px-6 py-4 font-semibold">Jarak Air (cm)</th>
+                                    <th class="px-6 py-4 font-semibold">pH Air</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody" class="divide-y divide-slate-800 bg-[#1e1e1e]">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-ai" class="fade-in hidden flex-1 flex flex-col pb-8">
+                <div class="gemini-border p-[2px] rounded-3xl shadow-sm flex-1 flex flex-col min-h-[500px]">
+                    <div class="bg-[#1e1e1e] rounded-[22px] p-6 flex flex-col h-full relative">
+                        
+                        <div class="flex items-center gap-3 pb-4">
+                            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M16 8C16 8 17 5 20 5C17 5 16 2 16 2C16 2 15 5 12 5C15 5 16 8 16 8ZM8 22C8 22 9.5 15 15 13C9.5 11 8 4 8 4C8 4 6.5 11 1 13C6.5 15 8 22 8 22Z" fill="url(#paint0_linear)"/>
+                                <defs>
+                                    <linearGradient id="paint0_linear" x1="1" y1="13" x2="20" y2="13" gradientUnits="userSpaceOnUse">
+                                        <stop stop-color="#4285F4"/>
+                                        <stop offset="0.5" stop-color="#9B72CB"/>
+                                        <stop offset="1" stop-color="#D96570"/>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                            <div>
+                                <h2 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#4285F4] via-[#9B72CB] to-[#D96570]">Gemini Data Assistant</h2>
+                            </div>
+                        </div>
+
+                        <div class="flex-1 overflow-y-auto mb-4 space-y-4 pr-2" id="chatArea">
+                            <div class="flex gap-4 items-start">
+                                <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center shrink-0 border border-slate-700">
+                                    <i class="fas fa-sparkles text-purple-400 text-sm"></i>
+                                </div>
+                                <div class="text-sm text-slate-300 leading-relaxed mt-1">
+                                    <p>Halo! Saya asisten cerdas untuk dashboard IoT Anda. Anda bisa menanyakan analisis mengenai data sensor yang masuk hari ini, atau <strong>mengunggah file .csv</strong> melalui ikon <i class="fas fa-plus text-slate-500 mx-1"></i> di bawah untuk memproses data dari memori lokal Anda.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="relative flex items-center bg-[#252525] rounded-full p-2 mt-auto border border-transparent focus-within:border-slate-600 focus-within:shadow-sm transition-all">
+                            
+                            <button onclick="document.getElementById('csvFileInput').click()" class="flex-shrink-0 w-11 h-11 flex items-center justify-center text-slate-400 hover:bg-slate-700 rounded-full transition-colors">
+                                <i class="fas fa-plus text-lg"></i>
+                            </button>
+                            <input type="file" id="csvFileInput" accept=".csv" class="hidden" onchange="handleFileUpload(event)">
+
+                            <input type="text" id="chatInput" class="flex-1 bg-transparent border-none text-slate-200 text-[15px] px-3 w-full h-full placeholder-slate-500" placeholder="Ketik pesan atau unggah file CSV ke sini...">
+
+                            <button onclick="sendMessage()" class="flex-shrink-0 w-11 h-11 flex items-center justify-center text-slate-500 hover:text-blue-400 hover:bg-slate-800 rounded-full transition-colors">
+                                <i class="fas fa-paper-plane text-lg"></i>
+                            </button>
+                            
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. LOGIKA SWITCH TAB / VIEW 
+        // ==========================================
+        function switchView(viewName) {
+            const viewDashboard = document.getElementById('view-dashboard');
+            const viewAi = document.getElementById('view-ai');
+            const navDashboard = document.getElementById('nav-dashboard');
+            const navAi = document.getElementById('nav-ai');
+            const breadcrumbChild = document.getElementById('breadcrumb-child');
+
+            const inactiveClass = "text-slate-400 hover:bg-slate-800 border-transparent".split(" ");
+            const activeClass = "bg-blue-900/30 text-blue-400 border-blue-800/50".split(" ");
+
+            if (viewName === 'dashboard') {
+                viewDashboard.classList.remove('hidden');
+                viewAi.classList.add('hidden');
+                
+                navDashboard.classList.add(...activeClass, 'border');
+                navDashboard.classList.remove(...inactiveClass);
+                navAi.classList.add(...inactiveClass);
+                navAi.classList.remove(...activeClass, 'border');
+
+                breadcrumbChild.innerText = "Rencana Studi"; 
+            } else if (viewName === 'ai') {
+                viewAi.classList.remove('hidden');
+                viewDashboard.classList.add('hidden');
+                
+                navAi.classList.add(...activeClass, 'border');
+                navAi.classList.remove(...inactiveClass);
+                navDashboard.classList.add(...inactiveClass);
+                navDashboard.classList.remove(...activeClass, 'border');
+
+                breadcrumbChild.innerText = "Analisis AI & CSV";
+            }
+        }
+
+        // ==========================================
+        // 2. LOGIKA CHAT AI GEMINI REAL-TIME
+        // ==========================================
+
+        // PASTE API KEY KAMU DI SINI (Ganti tulisan di dalam tanda kutip)
+        const GEMINI_API_KEY = "AQ.Ab8RN6LxjuEA9_d5gjuBorfLSUTKvI0LnM66yvii03GVTnS7YA"; 
+
+        let currentCsvData = "";
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if(file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    currentCsvData = e.target.result; 
+                    const chatArea = document.getElementById('chatArea');
+                    chatArea.innerHTML += `
+                        <div class="flex gap-4 items-start justify-end mt-4 fade-in">
+                            <div class="bg-slate-800 border border-slate-700 p-3 rounded-2xl rounded-tr-none text-sm text-slate-300 max-w-[80%] flex items-center gap-3">
+                                <i class="fas fa-file-csv text-2xl text-emerald-500"></i>
+                                <div>
+                                    <p class="font-bold text-slate-200">${file.name}</p>
+                                    <p class="text-[11px] text-slate-400">Data berhasil dibaca. Silakan ketik perintah analisis.</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    chatArea.scrollTop = chatArea.scrollHeight;
+                };
+                reader.readAsText(file);
+                event.target.value = ''; 
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            
+            if(text === '' && currentCsvData === '') return; 
+
+            const chatArea = document.getElementById('chatArea');
+
+            if (text !== '') {
+                chatArea.innerHTML += `
+                    <div class="flex gap-4 items-start justify-end mt-4 fade-in">
+                        <div class="bg-blue-900/40 border border-blue-800/50 p-3 rounded-2xl rounded-tr-none text-sm text-slate-200 max-w-[80%]">
+                            ${text}
+                        </div>
+                    </div>
+                `;
+            }
+            input.value = ''; 
+
+            let finalPrompt = text;
+            if (currentCsvData !== '') {
+                finalPrompt += `\n\nBerikut adalah data sensor dalam format CSV. Tolong analisis data ini:\n\`\`\`csv\n${currentCsvData}\n\`\`\``;
+                currentCsvData = ""; 
+            }
+
+            const loadingId = "msg-" + Date.now();
+            
+            chatArea.innerHTML += `
+                <div class="flex gap-4 items-start mt-4 fade-in">
+                    <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center shrink-0 border border-slate-700">
+                        <i class="fas fa-sparkles text-purple-400 text-sm animate-pulse"></i>
+                    </div>
+                    <div id="${loadingId}" class="text-sm text-slate-300 leading-relaxed mt-1 markdown-body w-full max-w-[85%] bg-slate-800/50 p-4 rounded-2xl rounded-tl-none border border-slate-700">
+                        <span class="animate-pulse">Sedang berpikir dan menganalisis data...</span>
+                    </div>
+                </div>
+            `;
+            chatArea.scrollTop = chatArea.scrollHeight;
+
+            try {
+               const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${GEMINI_API_KEY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: finalPrompt }] }] })
+                });
+
+                const data = await response.json();
+                if(data.error) throw new Error(data.error.message);
+
+                const aiResponseText = data.candidates[0].content.parts[0].text;
+
+                if (typeof marked !== 'undefined') {
+                    document.getElementById(loadingId).innerHTML = marked.parse(aiResponseText);
+                } else {
+                    document.getElementById(loadingId).innerText = aiResponseText;
+                }
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                document.getElementById(loadingId).innerHTML = `<span class="text-rose-400 font-medium"><i class="fas fa-exclamation-triangle"></i> Gagal terhubung ke AI. Pastikan API Key valid atau cek koneksi internet.</span>`;
+            }
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        document.getElementById('chatInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        // ==========================================
+        // 3. KONFIGURASI SUPABASE (TETAP SAMA)
+        // ==========================================
+        const SUPABASE_URL = "https://zicxqpnsgjiusqsgmeas.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_xYqQwcZacIQvvl5ZM8iEyg_NzQAmFAI"; 
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let localDataLog = [];
+        const tableBody = document.getElementById('tableBody');
+
+        function formatTime(isoString) {
+            const date = new Date(isoString);
+            return date.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'medium' });
+        }
+
+        function updateCards(data) {
+            document.getElementById('valSuhu').innerText = data.suhu ?? '--';
+            document.getElementById('valHum').innerText = data.kelembapan_udara ?? '--';
+            document.getElementById('valTanah').innerText = data.rata_rata_tanah ?? '--';
+            document.getElementById('valTds').innerText = data.tds ?? '--';
+            document.getElementById('valJarak').innerText = data.jarak_air ?? '--';
+            document.getElementById('valPh').innerText = data.ph ? data.ph.toFixed(2) : '--';
+        }
+
+        function appendToTable(data, prepend = true) {
+            const row = document.createElement('tr');
+            row.className = "hover:bg-slate-800 transition-colors";
+            const pHColorClass = data.ph < 6 || data.ph > 8 ? "text-rose-400 font-bold" : "text-emerald-400 font-medium";
+
+            row.innerHTML = `
+                <td class="px-6 py-3.5 text-slate-300 whitespace-nowrap">${formatTime(data.created_at)}</td>
+                <td class="px-6 py-3.5">${data.suhu ?? '--'}</td>
+                <td class="px-6 py-3.5">${data.kelembapan_udara ?? '--'}</td>
+                <td class="px-6 py-3.5">${data.rata_rata_tanah ?? '--'}</td>
+                <td class="px-6 py-3.5">${data.tds ?? '--'}</td>
+                <td class="px-6 py-3.5">${data.jarak_air ?? '--'}</td>
+                <td class="px-6 py-3.5 ${pHColorClass}">${data.ph ? data.ph.toFixed(2) : '--'}</td>
+            `;
+
+            if (prepend) {
+                tableBody.prepend(row);
+                if(tableBody.children.length > 30) { tableBody.removeChild(tableBody.lastChild); }
+            } else { tableBody.appendChild(row); }
+        }
+
+        async function loadInitialData() {
+            const { data, error } = await supabaseClient
+                .from('sensor_data')
+                .select('*')
+                .order('created_at', { ascending: false })
+                .limit(30);
+
+            if (error) {
+                document.getElementById('dbStatus').className = "font-semibold text-rose-500 text-sm";
+                document.getElementById('dbStatus').innerText = "Koneksi Database Gagal";
+                const ping = document.querySelector('.animate-ping'); if(ping) ping.classList.add('hidden');
+                const dot = document.querySelector('.bg-emerald-500'); if(dot) dot.classList.replace('bg-emerald-500', 'bg-rose-500');
+                return;
+            }
+
+            if(data && data.length > 0) {
+                localDataLog = [...data].reverse(); 
+                updateCards(data[0]); 
+                data.forEach(row => appendToTable(row, false));
+            }
+        }
+
+        function setupRealtimeListener() {
+            supabaseClient
+                .channel('realtime_sensor_data')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_data' }, (payload) => {
+                    const newData = payload.new;
+                    localDataLog.push(newData);
+                    updateCards(newData);
+                    appendToTable(newData, true);
+                }).subscribe();
+        }
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            if (localDataLog.length === 0) return alert("Belum ada data di dalam log untuk diunduh.");
+            let csvContent = "data:text/csv;charset=utf-8,ID,Waktu Server,Suhu (C),Kelembapan Udara (%),Rata-rata Tanah (%),TDS (PPM),Jarak Permukaan Air (cm),Nilai pH\n";
+            localDataLog.forEach(row => {
+                csvContent += `${row.id},"${formatTime(row.created_at)}",${row.suhu},${row.kelembapan_udara},${row.rata_rata_tanah},${row.tds},${row.jarak_air},${row.ph}\n`;
+            });
+            const link = document.createElement("a");
+            link.setAttribute("href", encodeURI(csvContent));
+            link.setAttribute("download", `Data_Sensor_UM_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        });
+
+        loadInitialData();
+        setupRealtimeListener();
+    </script>
+</body>
+</html>
